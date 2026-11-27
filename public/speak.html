@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTeochew — พิมพ์แล้วฟังเสียงแต้จิ๋ว</title>
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; font-size: 1.3rem; padding: .5rem; box-sizing: border-box; }
+  button { font-size: 1.3rem; padding: .4rem 1rem; margin-top: .5rem; cursor: pointer; }
+  #chars { margin-top: 1.5rem; font-size: 2rem; line-height: 1.2; }
+  .unit { display: inline-block; text-align: center; margin: 0 .2rem .8rem;
+          cursor: pointer; border-radius: .3rem; padding: 0 .15rem;
+          vertical-align: top; min-width: 2.5rem; }
+  .unit small { display: block; font-size: .85rem; color: #666; }
+  .unit .thai { color: #06c; font-weight: bold; }
+  .unit .mean { font-size: .65rem; color: #888; max-width: 5.5rem;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .unit.playing { background: #ffd75e; }
+  .unit.muted { opacity: .35; cursor: default; }
+  .pause { display: inline-block; width: 1rem; }
+  .seg-thai { display: inline-block; font-size: .95rem; color: #0a7;
+              margin-left: .5rem; vertical-align: middle; }
+</style>
+</head>
+<body>
+<h2>OpenTeochew — 潮州话 <small style="font-size:.55rem;color:#888">v0.0.7</small></h2>
+<textarea id="text" rows="3" placeholder="พิมพ์ประโยคภาษาจีน เช่น 您好，您身体好吗？">您好，您身体好吗？</textarea>
+<br>
+<button id="speak">🔊 ฟัง</button>
+<button id="copy">📋 copy</button>
+<div id="chars"></div>
+
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const audio = new Audio();
+let units = [];
+let lastSegments = [];
+let playing = false;
+const speakBtn = document.getElementById('speak');
+
+// copy as rows: hanzi / thai / chaoyin / pinyin / meaning / segment translation
+document.getElementById('copy').onclick = async () => {
+  const rows = lastSegments.map(seg => {
+    const us = seg.units || seg;
+    const pr = us.filter(u => u.chaoyin || u.pinyin);
+    if (!pr.length) return null;
+    const lines = [
+      us.map(u => u.char).join(''),
+      pr.map(u => u.thai || '').join(' '),
+      pr.map(u => u.chaoyin || '').join(' '),
+      pr.map(u => u.pinyin || '').join(' '),
+    ];
+    if (seg.meaning_thai) lines.push(seg.meaning_thai);
+    return lines.join('\n');
+  }).filter(Boolean).join('\n\n');
+  await navigator.clipboard.writeText(rows);
+  const b = document.getElementById('copy');
+  b.textContent = '✓ copied'; setTimeout(() => b.textContent = '📋 copy', 1200);
+};
+
+speakBtn.onclick = async () => {
+  if (playing) {
+    playing = false;
+    audio.pause();
+    units.forEach(u => u.classList.remove('playing'));
+    speakBtn.textContent = '🔊 ฟัง';
+    return;
+  }
+  const text = document.getElementById('text').value.trim();
+  if (!text) return;
+  speakBtn.disabled = true;
+  speakBtn.textContent = '⏳ กำลังแปล...';
+  // ปลดล็อก autoplay ระหว่าง user gesture — ไม่งั้นเสียงเงียบถ้า API ช้า
+  audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
+  audio.play().catch(() => {});
+  let segments;
+  try {
+    const res = await fetch('/speak/' + encodeURIComponent(text));
+    segments = (await res.json()).segments;
+  } catch (e) {
+    speakBtn.disabled = false;
+    speakBtn.textContent = '🔊 ฟัง';
+    return;
+  }
+  speakBtn.disabled = false;
+  lastSegments = segments;
+
+  const box = document.getElementById('chars');
+  box.innerHTML = '';
+  units = [];
+  for (const seg of segments) {
+    const segUnits = seg.units || seg;  // รองรับรูปแบบเก่า/ใหม่
+    for (const u of segUnits) {
+      const el = document.createElement('span');
+      el.className = 'unit' + (u.audio ? '' : ' muted');
+      el.innerHTML = `${u.char}` +
+        `<small class="thai">${u.thai || ''}</small>` +
+        `<small>${u.chaoyin || '?'}</small>` +
+        `<small>${u.pinyin || ''}</small>` +
+        `<small class="mean" title="${u.meaning || ''}">${u.meaning || ''}</small>`;
+      el._audio = u.audio;
+      if (u.audio) el.onclick = () => playUnit(el);
+      box.appendChild(el);
+      units.push(el);
+    }
+    if (seg.meaning_thai) {
+      const t = document.createElement('span');
+      t.className = 'seg-thai';
+      t.textContent = '→ ' + seg.meaning_thai;
+      box.appendChild(t);
+    }
+    const p = document.createElement('span');
+    p.className = 'pause';
+    box.appendChild(p);
+    units.push(p);
+  }
+  playing = true;
+  speakBtn.textContent = '⏹ หยุด';
+  playAll();
+};
+
+function playUnit(el) {
+  return new Promise(resolve => {
+    units.forEach(u => u.classList.remove('playing'));
+    el.classList.add('playing');
+    audio.src = el._audio;
+    audio.onended = resolve;
+    audio.onerror = resolve;
+    audio.onpause = resolve;
+    audio.play();
+  });
+}
+
+async function playAll() {
+  for (const el of units) {
+    if (!playing) break;
+    if (el.classList.contains('pause')) { await sleep(400); continue; }
+    if (el._audio) await playUnit(el);
+  }
+  playing = false;
+  speakBtn.textContent = '🔊 ฟัง';
+  units.forEach(u => u.classList.remove('playing'));
+}
+</script>
+</body>
+</html>

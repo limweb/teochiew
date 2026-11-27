@@ -1,0 +1,20 @@
+70 |         return '';
+71 |     }
+72 | 
+73 |     //last character in utterance doesn't change tone
+74 |     for (let idx = 0; idx < chaoyinArr.length - 1; idx++) {
+75 |         const newToneNum = TONE_SANDHI[chaoyinArr[idx].slice(-1)];
+                                                       ^
+TypeError: null is not an object (evaluating 'chaoyinArr[idx].slice')
+      at genToneSandhi (D:\works\teochiew\Teochew-Dictionary-Backend\my_modules\playChaoyin.js:75:51)
+      at sandhiPhrase (D:\works\teochiew\Teochew-Dictionary-Backend\controllers\speakController.js:61:20)
+      at <anonymous> (D:\works\teochiew\Teochew-Dictionary-Backend\controllers\speakController.js:105:28)
+      at map (1:11)
+      at <anonymous> (D:\works\teochiew\Teochew-Dictionary-Backend\controllers\speakController.js:103:26)
+      at handle (D:\works\teochiew\Teochew-Dictionary-Backend\node_modules\express\lib\router\layer.js:95:5)
+      at next (D:\works\teochiew\Teochew-Dictionary-Backend\node_modules\express\lib\router\route.js:137:13)
+      at dispatch (D:\works\teochiew\Teochew-Dictionary-Backend\node_modules\express\lib\router\route.js:112:3)
+      at handle (D:\works\teochiew\Teochew-Dictionary-Backend\node_modules\express\lib\router\layer.js:95:5)
+      at process_params (D:\works\teochiew\Teochew-Dictionary-Backend\node_modules\express\lib\router\index.js:410:3)
+
+Bun v1.4.3 (Windows x64)
